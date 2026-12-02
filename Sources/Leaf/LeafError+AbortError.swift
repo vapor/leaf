@@ -1,9 +1,3 @@
-#if canImport(FoundationEssentials)
-import FoundationEssentials
-#else
-import Foundation
-#endif
-
 public import HTTPTypes
 import LeafKit
 public import Vapor
@@ -31,8 +25,8 @@ extension LeafError {
             "No template found for \(key)"
         case .cyclicalReference(let key, let chain):
             "\(key) cyclically referenced in [\(chain.joined(separator: " -> "))]"
-        case .lexerError(let e):
-            "Lexing error - \(e.localizedDescription)"
+        case .lexerError(let error):
+            "Lexing error - \"\(error.name)\": \(error.reason) - \(error.line):\(error.column)"
         }
     }
 }
