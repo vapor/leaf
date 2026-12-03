@@ -1,6 +1,9 @@
+import HTTPTypes
 import Leaf
 import LeafKit
+import RoutingKit
 import Testing
+import Vapor
 import VaporTesting
 
 @Suite("LeafEncoder Tests")
@@ -8,25 +11,26 @@ struct LeafEncoderTests {
     private func testRender(
         of testLeaf: String,
         context: (some Encodable & Sendable)? = nil,
-        expect expectedStatus: HTTPStatus = .ok,
-        afterResponse: (TestingHTTPResponse) async throws -> (),
+        expect expectedStatus: HTTPResponse.Status = .ok,
+        afterResponse: (ClientResponse) async throws -> (),
         sourceLocation: SourceLocation = #_sourceLocation()
     ) async throws {
-        var test = TestFiles()
-        test.files["/foo.leaf"] = testLeaf
-
-        try await withApp { app in
-            app.views.use(.leaf)
-            app.leaf.sources = .singleSource(test)
+        let leaf = LeafViewRenderer(
+            environment: .testing,
+            sources: .singleSource(TestFiles(template: testLeaf))
+        )
+        try await withApp(services: .init(viewRenderer: .provided(leaf))) { app in
+            let renderer = app.viewRenderer
             if let context {
-                app.get("foo") { try await $0.view.render("foo", context) }
+                app.get("foo") { try await renderer.for($0).render("foo", context) }
             } else {
-                app.get("foo") { try await $0.view.render("foo") }
+                app.get("foo") { try await renderer.for($0).render("foo") }
             }
 
-            try await app.test(.GET, "foo") { res async throws in
-                #expect(res.status == expectedStatus, sourceLocation: sourceLocation)
-                try await afterResponse(res)
+            try await app.testing { client in
+                let response = try await client.get("/foo")
+                #expect(response.status == expectedStatus, sourceLocation: sourceLocation)
+                try await afterResponse(response)
             }
         }
     }
@@ -34,7 +38,7 @@ struct LeafEncoderTests {
     @Test("empty context")
     func emptyContext() async throws {
         try await self.testRender(of: "Hello!\n", context: Bool?.none) {
-            #expect($0.body.string == "Hello!\n")
+            try #expect(await $0.body.requireString() == "Hello!\n")
         }
     }
 
@@ -45,7 +49,7 @@ struct LeafEncoderTests {
         }
         
         try await self.testRender(of: "Value #(value)", context: Simple(value: 1)) {
-            #expect($0.body.string == "Value 1")
+            try #expect(await $0.body.requireString() == "Value 1")
         }
     }
     
@@ -57,7 +61,7 @@ struct LeafEncoderTests {
         }
         
         try await self.testRender(of: "Value #(value), string #(anotherValue)", context: Multi(value: 1, anotherValue: "one")) {
-            #expect($0.body.string == "Value 1, string one")
+            try #expect(await $0.body.requireString() == "Value 1, string one")
         }
     }
     
@@ -65,7 +69,7 @@ struct LeafEncoderTests {
     func arrayContextFails() async throws {
         try await self.testRender(of: "[1, 2, 3, 4, 5]", context: [1, 2, 3, 4, 5], expect: .internalServerError) {
             struct Err: Content { let error: Bool, reason: String }
-            let errInfo = try $0.content.decode(Err.self)
+            let errInfo = try await $0.content.decode(Err.self)
             #expect(errInfo.error)
             #expect(errInfo.reason.contains("must be dictionaries"))
         }
@@ -86,7 +90,7 @@ struct LeafEncoderTests {
                 .init(thing: ["z": 67_108_864.0]),
             ])
         ])) {
-            #expect($0.body.string == """
+            try #expect(await $0.body.requireString() == """
                 Everything [1: &quot;[things: &quot;[&quot;[thing: &quot;[a: &quot;1.0&quot;, b: &quot;2.0&quot;]&quot;]&quot;, &quot;[thing: &quot;[c: &quot;4.0&quot;, d: &quot;8.0&quot;]&quot;]&quot;]&quot;]&quot;, 2: &quot;[things: &quot;[&quot;[thing: &quot;[z: &quot;67108864.0&quot;]&quot;]&quot;]&quot;]&quot;]
                 """)
         }
@@ -134,7 +138,7 @@ struct LeafEncoderTests {
                 called: .init(nestedId: 1337, value: "Super!")
             )
         ) {
-            #expect($0.body.string == """
+            try #expect(await $0.body.requireString() == """
                 8675309, or you'd better call:
                 [nestedId: &quot;8008&quot;, value: &quot;Who R U?&quot;]
                 unless you called:
@@ -152,7 +156,7 @@ struct LeafEncoderTests {
         }
         
         try await self.testRender(of: "#count(todoList)\n#count(toundoList)", context: CodableContainersNeedBetterSemantics(title: "a", todoList: [], toundoList: [:])) {
-            #expect($0.body.string == "0\n0")
+            try #expect(await $0.body.requireString() == "0\n0")
         }
     }
 
@@ -177,7 +181,7 @@ struct LeafEncoderTests {
         }
 
         try await self.testRender(of: "#(title) #(thing1) #(thing2)", context: FunkilyEncoded(title: "a", subobject: Normal(thing1: "b", thing2: "c"))) {
-            #expect($0.body.string == "a b c")
+            try #expect(await $0.body.requireString() == "a b c")
         }
     }
 }

@@ -1,17 +1,5 @@
 import LeafKit
-import Vapor
-
-extension LeafKit.LeafRenderer: Vapor.ViewRenderer {
-    public func `for`(_ request: Request) -> any ViewRenderer {
-        request.leaf
-    }
-
-    public func render(_ name: String, _ context: some Encodable) -> EventLoopFuture<View> {
-        self.render(path: name, context: context).map { buffer in
-            View(data: buffer)
-        }
-    }
-}
+public import NIOCore
 
 extension LeafRenderer {
     /// Populate the template at `path` with the data from `context`.
