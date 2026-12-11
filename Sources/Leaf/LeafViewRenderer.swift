@@ -5,13 +5,49 @@ import Foundation
 #endif
 
 public import LeafKit
-public import NIOCore
+import NIOCore
 import NIOPosix
 public import Vapor
 
+extension Application.ServiceOptionType where Service == any ViewRenderer {
+    /// Creates a Leaf view renderer with the given configuration and optional custom sources, tags, and cache.
+    ///
+    /// Configure sources and tags before rendering.
+    /// In development, the template cache is disabled so that edits to templates appear on the next render.
+    ///
+    /// - Parameters:
+    ///   - environment: The environment the application is running in.
+    ///   - configuration: The Leaf configuration to use for rendering.
+    ///   - sources: The sources to use for locating templates.
+    ///   - tags: The custom tags to use during rendering.
+    ///   - cache: The cache to use for compiled templates.
+    ///   - userInfo: Additional user info to pass to the renderer.
+    ///
+    /// - Returns: A Leaf view renderer.
+    public static func leaf(
+        environment: Environment,
+        configuration: LeafConfiguration = .init(rootDirectory: DirectoryConfiguration.detect().viewsDirectory),
+        sources: LeafSources? = nil,
+        tags: [String: any LeafTag & Sendable] = [:],
+        cache: (any LeafCache & Sendable)? = nil,
+        userInfo: [String: any Sendable] = [:]
+    ) -> Self {
+        .provided(
+            LeafViewRenderer(
+                environment: environment,
+                configuration: configuration,
+                sources: sources,
+                tags: tags,
+                cache: cache,
+                userInfo: userInfo
+            )
+        )
+    }
+}
+
 /// Bypass LeafKit's `LeafRenderer` because of Sendable requirements, essentially reimplement it here until the next
 /// major version of LeafKit
-public struct LeafViewRenderer: ViewRenderer {
+struct LeafViewRenderer: ViewRenderer {
     private let configuration: LeafConfiguration
     private let sources: LeafSources
     private let tags: [String: any LeafTag & Sendable]
@@ -25,7 +61,7 @@ public struct LeafViewRenderer: ViewRenderer {
     ///
     /// Configure sources and tags before rendering. In development, the template cache is disabled
     /// so that edits to templates appear on the next render.
-    public init(
+    init(
         environment: Environment,
         configuration: LeafConfiguration = .init(rootDirectory: DirectoryConfiguration.detect().viewsDirectory),
         sources: LeafSources? = nil,
@@ -57,26 +93,26 @@ public struct LeafViewRenderer: ViewRenderer {
     }
 
     /// Scopes the renderer to an application so custom tags can access it via `LeafContext.application`.
-    public func `for`(_ application: Application) -> Self {
+    func `for`(_ application: Application) -> Self {
         var renderer = self
         renderer.application = application
         return renderer
     }
 
     /// Scopes the renderer to a request so custom tags can access it via `LeafContext.request`.
-    public func `for`(_ request: Request) -> any ViewRenderer {
+    func `for`(_ request: Request) -> any ViewRenderer {
         var renderer = self
         renderer.request = request
         return renderer
     }
 
-    public func render(_ name: String, _ context: some Encodable) async throws -> View {
+    func render(_ name: String, _ context: some Encodable) async throws -> View {
         let buffer = try await self.render(path: name, context: context)
         return View(data: Data(buffer.readableBytesView))
     }
 
     /// Renders a template as bytes for callers that construct their own response.
-    public nonisolated(nonsending) func render(path: String, context: some Encodable) async throws -> ByteBuffer {
+    nonisolated(nonsending) func render(path: String, context: some Encodable) async throws -> ByteBuffer {
         var userInfo: [AnyHashable: Any] = self.userInfo
         if let application = self.application {
             userInfo["application"] = application

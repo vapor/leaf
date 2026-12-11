@@ -15,11 +15,7 @@ struct LeafEncoderTests {
         afterResponse: (ClientResponse) async throws -> (),
         sourceLocation: SourceLocation = #_sourceLocation()
     ) async throws {
-        let leaf = LeafViewRenderer(
-            environment: .testing,
-            sources: .singleSource(TestFiles(template: testLeaf))
-        )
-        try await withApp(services: .init(viewRenderer: .provided(leaf))) { app in
+        try await withApp(services: .init(viewRenderer: .leaf(environment: .testing, sources: .singleSource(TestFiles(template: testLeaf))))) { app in
             let renderer = app.viewRenderer
             if let context {
                 app.get("foo") { try await renderer.for($0).render("foo", context) }
