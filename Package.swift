@@ -14,7 +14,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/vapor/leaf-kit.git", from: "1.14.3"),
-        .package(url: "https://github.com/vapor/vapor.git", from: "5.0.0-beta.6"),
+        .package(url: "https://github.com/vapor/vapor.git", from: "5.0.0-beta.6", traits: []),
         .package(url: "https://github.com/vapor/routing-kit.git", from: "5.0.0-beta"),
         .package(url: "https://github.com/apple/swift-http-types", from: "1.7.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.101.3"),
@@ -67,6 +67,5 @@ var swiftSettings: [SwiftSetting] {
         .enableExperimentalFeature("LifetimeDependence"),
         .enableExperimentalFeature("Lifetimes"),
         .enableUpcomingFeature("LifetimeDependence"),
-        .enableUpcomingFeature("ImmutableWeakCaptures"),
     ]
 }
